@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="pt-BR" class="h-full">
+ <head><script src="/_sdk/telemetry_sdk.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle do Motorista</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'DM Sans', sans-serif; }
+    .tab-active { background: #10b981; color: white; }
+    .toast { animation: slideIn 0.3s ease, fadeOut 0.3s ease 2.7s; }
+    @keyframes slideIn { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+    .distance-input-hidden { display: none; }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+ </head>
+ <body class="h-full">
+  <div id="app" class="h-full w-full bg-gray-900 text-white overflow-auto">
+   <!-- Toast -->
+   <div id="toast" class="fixed top-4 right-4 z-50 hidden"></div><!-- Header -->
+   <header class="bg-gray-800 border-b border-gray-700 p-4 sticky top-0 z-40">
+    <h1 id="app-title" class="text-xl font-bold text-emerald-400 text-center">Controle do Motorista</h1>
+   </header><!-- Summary Cards -->
+   <div class="grid grid-cols-3 gap-3 p-4">
+    <div class="bg-emerald-900/40 border border-emerald-700/50 rounded-xl p-3 text-center">
+     <p class="text-xs text-emerald-300 mb-1">Ganhos</p>
+     <p id="total-income" class="text-lg font-bold text-emerald-400">R$ 0</p>
+    </div>
+    <div class="bg-red-900/40 border border-red-700/50 rounded-xl p-3 text-center">
+     <p class="text-xs text-red-300 mb-1">Gastos</p>
+     <p id="total-expense" class="text-lg font-bold text-red-400">R$ 0</p>
+    </div>
+    <div class="bg-blue-900/40 border border-blue-700/50 rounded-xl p-3 text-center">
+     <p class="text-xs text-blue-300 mb-1">Lucro</p>
+     <p id="total-profit" class="text-lg font-bold text-blue-400">R$ 0</p>
+    </div>
+   </div><!-- Add Entry Form -->
+   <div class="px-4 pb-4">
+    <div class="bg-gray-800 rounded-xl p-4 border border-gray-700">
+     <h2 class="text-sm font-semibold text-gray-300 mb-3">Novo Registro</h2><!-- Type Tabs -->
+     <div class="flex gap-2 mb-3">
+      <button id="tab-income" onclick="setType('income')" class="tab-active flex-1 py-2 rounded-lg text-sm font-medium transition-all"> <i data-lucide="trending-up" class="inline w-4 h-4 mr-1"></i>Ganho </button> <button id="tab-expense" onclick="setType('expense')" class="flex-1 py-2 rounded-lg text-sm font-medium bg-gray-700 text-gray-300 transition-all"> <i data-lucide="trending-down" class="inline w-4 h-4 mr-1"></i>Gasto </button>
+     </div><!-- Category --> <select id="category" onchange="updateDistanceVisibility()" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2.5 text-sm mb-3 text-white"> <option value="corrida">🚗 Corrida</option> <option value="bonus">🎁 Bônus</option> <option value="combustivel">⛽ Combustível</option> <option value="manutencao">🔧 Manutenção</option> <option value="alimentacao">🍔 Alimentação</option> <option value="outros">📦 Outros</option> </select> <!-- Amount + Description -->
+     <div class="flex gap-2 mb-3">
+      <input id="amount" type="number" placeholder="Valor" step="0.01" min="0" class="flex-1 bg-gray-700 border border-gray-600 rounded-lg p-2.5 text-sm text-white placeholder-gray-400"> <input id="description" type="text" placeholder="Descrição (opcional)" class="flex-[2] bg-gray-700 border border-gray-600 rounded-lg p-2.5 text-sm text-white placeholder-gray-400">
+     </div><!-- Distance input (only for corrida) -->
+     <div id="distance-container" class="distance-input-hidden mb-3">
+      <input id="distance" type="number" placeholder="Distância percorrida (km)" step="0.1" min="0" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2.5 text-sm text-white placeholder-gray-400">
+     </div><!-- Date + Submit -->
+     <div class="flex gap-2">
+      <input id="date" type="date" class="flex-1 bg-gray-700 border border-gray-600 rounded-lg p-2.5 text-sm text-white"> <button id="btn-add" onclick="addEntry()" class="bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors"> Adicionar </button>
+     </div>
+    </div>
+   </div><!-- Entries List -->
+   <div class="px-4 pb-8">
+    <h2 class="text-sm font-semibold text-gray-300 mb-3">Histórico</h2>
+    <div id="entries-list" class="space-y-2">
+     <p id="empty-msg" class="text-center text-gray-500 text-sm py-8">Nenhum registro ainda. Adicione seu primeiro ganho ou gasto!</p>
+    </div>
+   </div><!-- Delete Confirmation -->
+   <div id="delete-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-gray-800 rounded-xl p-5 border border-gray-700 max-w-sm w-full">
+     <p class="text-white text-center mb-4">Excluir este registro?</p>
+     <div class="flex gap-3">
+      <button onclick="cancelDelete()" class="flex-1 py-2 bg-gray-700 rounded-lg text-sm">Cancelar</button> <button onclick="confirmDelete()" class="flex-1 py-2 bg-red-600 rounded-lg text-sm font-semibold">Excluir</button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <script>
+  // State
+  let currentType = 'income';
+  let allData = [];
+  let deleteTarget = null;
+  let currency = 'R$';
+  let fuelPrice = 6.19;
+  let fuelEfficiency = 11;
+
+  // Default config
+  const defaultConfig = {
+    app_title: 'Controle do Motorista',
+    currency_symbol: 'R$',
+    fuel_price: '6.19',
+    fuel_efficiency: '11',
+    background_color: '#111827',
+    surface_color: '#1f2937',
+    text_color: '#ffffff',
+    primary_action_color: '#10b981',
+    secondary_action_color: '#6b7280',
+    font_family: 'DM Sans',
+    font_size: 14
+  };
+
+  // Set today's date
+  document.getElementById('date').valueAsDate = new Date();
+
+  // Element SDK
+  window.elementSdk.init({
+    defaultConfig,
+    async onConfigChange(config) {
+      const title = config.app_title || defaultConfig.app_title;
+      currency = config.currency_symbol || defaultConfig.currency_symbol;
+      fuelPrice = parseFloat(config.fuel_price || defaultConfig.fuel_price);
+      fuelEfficiency = parseFloat(config.fuel_efficiency || defaultConfig.fuel_efficiency);
+      const font = config.font_family || defaultConfig.font_family;
+      const size = config.font_size || defaultConfig.font_size;
+      const bg = config.background_color || defaultConfig.background_color;
+      const surface = config.surface_color || defaultConfig.surface_color;
+      const text = config.text_color || defaultConfig.text_color;
+      const primary = config.primary_action_color || defaultConfig.primary_action_color;
+
+      document.getElementById('app-title').textContent = title;
+      document.getElementById('app').style.backgroundColor = bg;
+      document.getElementById('app').style.color = text;
+      document.getElementById('app').style.fontFamily = `${font}, sans-serif`;
+      document.getElementById('app').style.fontSize = `${size}px`;
+
+      document.querySelectorAll('.bg-gray-800').forEach(el => el.style.backgroundColor = surface);
+      document.getElementById('btn-add').style.backgroundColor = primary;
+
+      updateSummary();
+      renderEntries();
+    },
+    mapToCapabilities(config) {
+      return {
+        recolorables: [
+          { get: () => config.background_color || defaultConfig.background_color, set: (v) => { config.background_color = v; window.elementSdk.setConfig({ background_color: v }); } },
+          { get: () => config.surface_color || defaultConfig.surface_color, set: (v) => { config.surface_color = v; window.elementSdk.setConfig({ surface_color: v }); } },
+          { get: () => config.text_color || defaultConfig.text_color, set: (v) => { config.text_color = v; window.elementSdk.setConfig({ text_color: v }); } },
+          { get: () => config.primary_action_color || defaultConfig.primary_action_color, set: (v) => { config.primary_action_color = v; window.elementSdk.setConfig({ primary_action_color: v }); } },
+          { get: () => config.secondary_action_color || defaultConfig.secondary_action_color, set: (v) => { config.secondary_action_color = v; window.elementSdk.setConfig({ secondary_action_color: v }); } }
+        ],
+        borderables: [],
+        fontEditable: {
+          get: () => config.font_family || defaultConfig.font_family,
+          set: (v) => { config.font_family = v; window.elementSdk.setConfig({ font_family: v }); }
+        },
+        fontSizeable: {
+          get: () => config.font_size || defaultConfig.font_size,
+          set: (v) => { config.font_size = v; window.elementSdk.setConfig({ font_size: v }); }
+        }
+      };
+    },
+    mapToEditPanelValues(config) {
+      return new Map([
+        ['app_title', config.app_title || defaultConfig.app_title],
+        ['currency_symbol', config.currency_symbol || defaultConfig.currency_symbol],
+        ['fuel_price', config.fuel_price || defaultConfig.fuel_price],
+        ['fuel_efficiency', config.fuel_efficiency || defaultConfig.fuel_efficiency]
+      ]);
+    }
+  });
+
+  // Data SDK
+  const dataHandler = {
+    onDataChanged(data) {
+      allData = data;
+      updateSummary();
+      renderEntries();
+    }
+  };
+
+  (async () => {
+    await window.dataSdk.init(dataHandler);
+  })();
+
+  // Functions
+  function updateDistanceVisibility() {
+    const category = document.getElementById('category').value;
+    const distanceContainer = document.getElementById('distance-container');
+    if (currentType === 'income' && category === 'corrida') {
+      distanceContainer.classList.remove('distance-input-hidden');
+    } else {
+      distanceContainer.classList.add('distance-input-hidden');
+      document.getElementById('distance').value = '';
+    }
+  }
+
+  function setType(type) {
+    currentType = type;
+    const incomeTab = document.getElementById('tab-income');
+    const expenseTab = document.getElementById('tab-expense');
+    const catSelect = document.getElementById('category');
+
+    if (type === 'income') {
+      incomeTab.className = 'tab-active flex-1 py-2 rounded-lg text-sm font-medium transition-all';
+      expenseTab.className = 'flex-1 py-2 rounded-lg text-sm font-medium bg-gray-700 text-gray-300 transition-all';
+      catSelect.innerHTML = '<option value="corrida">🚗 Corrida</option><option value="bonus">🎁 Bônus</option><option value="outros">📦 Outros</option>';
+      catSelect.value = 'corrida';
+      updateDistanceVisibility();
+    } else {
+      expenseTab.className = 'tab-active flex-1 py-2 rounded-lg text-sm font-medium transition-all bg-red-600';
+      incomeTab.className = 'flex-1 py-2 rounded-lg text-sm font-medium bg-gray-700 text-gray-300 transition-all';
+      catSelect.innerHTML = '<option value="combustivel">⛽ Combustível</option><option value="manutencao">🔧 Manutenção</option><option value="alimentacao">🍔 Alimentação</option><option value="outros">📦 Outros</option>';
+      catSelect.value = 'combustivel';
+      updateDistanceVisibility();
+    }
+  }
+
+  function showToast(msg, type) {
+    const toast = document.getElementById('toast');
+    const color = type === 'success' ? 'bg-emerald-600' : 'bg-red-600';
+    toast.innerHTML = `<div class="toast ${color} px-4 py-2 rounded-lg text-sm font-medium shadow-lg">${msg}</div>`;
+    toast.classList.remove('hidden');
+    setTimeout(() => toast.classList.add('hidden'), 3000);
+  }
+
+  async function addEntry() {
+    const amount = parseFloat(document.getElementById('amount').value);
+    const description = document.getElementById('description').value.trim();
+    const date = document.getElementById('date').value;
+    const category = document.getElementById('category').value;
+    const distance = currentType === 'income' && category === 'corrida' ? parseFloat(document.getElementById('distance').value) : 0;
+
+    if (!amount || amount <= 0) { showToast('Informe um valor válido', 'error'); return; }
+    if (!date) { showToast('Selecione uma data', 'error'); return; }
+    if (currentType === 'income' && category === 'corrida' && (!distance || distance <= 0)) { showToast('Informe a distância percorrida', 'error'); return; }
+    if (allData.length >= 999) { showToast('Limite de 999 registros atingido!', 'error'); return; }
+
+    const btn = document.getElementById('btn-add');
+    btn.disabled = true; btn.textContent = '...';
+
+    const fuelCost = (distance / fuelEfficiency) * fuelPrice;
+
+    const result = await window.dataSdk.create({ type: currentType, category, amount, description: description || category, date, distance: distance || 0, fuel_cost: fuelCost || 0 });
+
+    btn.disabled = false; btn.textContent = 'Adicionar';
+
+    if (result.isOk) {
+      showToast('Registro adicionado!', 'success');
+      document.getElementById('amount').value = '';
+      document.getElementById('description').value = '';
+      document.getElementById('distance').value = '';
+    } else {
+      showToast('Erro ao salvar', 'error');
+    }
+  }
+
+  function updateSummary() {
+    const income = allData.filter(d => d.type === 'income').reduce((s, d) => s + (d.amount || 0), 0);
+    const expense = allData.filter(d => d.type === 'expense').reduce((s, d) => s + (d.amount || 0), 0);
+    const fuelExpense = allData.filter(d => d.type === 'income' && d.distance).reduce((s, d) => s + (d.fuel_cost || 0), 0);
+    const profitAfterFuel = income - expense - fuelExpense;
+    
+    document.getElementById('total-income').textContent = `${currency} ${income.toFixed(2)}`;
+    document.getElementById('total-expense').textContent = `${currency} ${(expense + fuelExpense).toFixed(2)}`;
+    document.getElementById('total-profit').textContent = `${currency} ${profitAfterFuel.toFixed(2)}`;
+  }
+
+  function renderEntries() {
+    const container = document.getElementById('entries-list');
+    const emptyMsg = document.getElementById('empty-msg');
+
+    if (allData.length === 0) {
+      emptyMsg.style.display = 'block';
+      container.querySelectorAll('[data-entry-id]').forEach(el => el.remove());
+      return;
+    }
+    emptyMsg.style.display = 'none';
+
+    const sorted = [...allData].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const existingIds = new Set();
+
+    sorted.forEach(entry => {
+      existingIds.add(entry.__backendId);
+      let el = container.querySelector(`[data-entry-id="${entry.__backendId}"]`);
+      if (!el) {
+        el = document.createElement('div');
+        el.dataset.entryId = entry.__backendId;
+        el.className = 'flex items-center justify-between bg-gray-800 border border-gray-700 rounded-lg p-3';
+        container.appendChild(el);
+      }
+      const icon = entry.type === 'income' ? '↑' : '↓';
+      const color = entry.type === 'income' ? 'text-emerald-400' : 'text-red-400';
+      const catEmojis = { corrida: '🚗', bonus: '🎁', combustivel: '⛽', manutencao: '🔧', alimentacao: '🍔', outros: '📦' };
+      const emoji = catEmojis[entry.category] || '📦';
+      
+      let detailText = '';
+      if (entry.type === 'income' && entry.category === 'corrida' && entry.distance) {
+        const fuelCost = entry.fuel_cost || 0;
+        detailText = `${entry.distance.toFixed(1)} km | Combustível: ${currency} ${fuelCost.toFixed(2)}`;
+      }
+
+      el.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="text-lg">${emoji}</span>
+          <div class="min-w-0">
+            <p class="text-sm font-medium truncate">${entry.description || entry.category}</p>
+            <p class="text-xs text-gray-500">${entry.date || ''} ${detailText ? '| ' + detailText : ''}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="${color} font-bold text-sm whitespace-nowrap">${icon} ${currency} ${(entry.amount || 0).toFixed(2)}</span>
+          <button onclick="requestDelete('${entry.__backendId}')" class="text-gray-500 hover:text-red-400 transition-colors p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        </div>`;
+    });
+
+    container.querySelectorAll('[data-entry-id]').forEach(el => {
+      if (!existingIds.has(el.dataset.entryId)) el.remove();
+    });
+
+    lucide.createIcons();
+  }
+
+  function requestDelete(id) {
+    deleteTarget = allData.find(d => d.__backendId === id);
+    if (deleteTarget) document.getElementById('delete-modal').classList.remove('hidden');
+  }
+
+  function cancelDelete() {
+    deleteTarget = null;
+    document.getElementById('delete-modal').classList.add('hidden');
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    document.getElementById('delete-modal').classList.add('hidden');
+    const result = await window.dataSdk.delete(deleteTarget);
+    if (result.isOk) showToast('Excluído!', 'success');
+    else showToast('Erro ao excluir', 'error');
+    deleteTarget = null;
+  }
+
+  lucide.createIcons();
+</script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a1146f795248f1ed',t:'MTc4MjM5NTM2NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
